@@ -6,16 +6,16 @@ request lifecycle.
 
 **Live:** https://portfolio-arunbalreddys-projects.vercel.app
 
-![Open Graph preview](https://portfolio-arunbalreddys-projects.vercel.app/opengraph-image)
+![Home page](docs/home.jpg)
 
 ## Features
 
 - **About, Skills, Projects, Resume, Contact** — the standard portfolio sections, each project
   linking to a short case study (`/projects/[slug]`) covering problem → approach → outcome.
 - **An actual request-flow visualization**, not just decoration — a `react-three-fiber` scene
-  renders a live node graph (Client → Gateway → Service → Cache/Database) with a pulse that
-  travels the real path on a timer, on scroll, and whenever you click anything interactive on the
-  page. Node labels are DOM elements synced to the 3D camera every frame, not baked into the
+  renders a live 9-node graph (Client → CDN → Load Balancer → Firewall → API Gateway → Service,
+  fanning out to Cache, Database and Queue) with a request pulse that travels the real path and back
+  on a timer, on scroll, and whenever you click anything interactive on the page. Node labels are DOM elements synced to the 3D camera every frame, not baked into the
   canvas, so they stay crisp at any resolution.
 - **A floating terminal** in the hero that types out real snippets from the stack below (NestJS,
   Prisma, Redis).
@@ -73,8 +73,7 @@ vercel env add RESEND_API_KEY
 vercel --prod
 ```
 
-Or connect the GitHub repo at [vercel.com/new](https://vercel.com/new) for automatic deploys on
-every push.
+The live site is connected to this GitHub repo, so every push to `main` deploys automatically.
 
 ## Tech stack
 
