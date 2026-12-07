@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePrefersReducedMotion } from "@/lib/hooks";
 import { fireRequest } from "@/lib/requestBus";
 import { GRAPH_NODES, type NodeScreenPosition } from "@/components/scene/ApiGraph";
@@ -14,6 +14,38 @@ type IdleWindow = Window & {
   requestIdleCallback?: (callback: () => void, opts?: { timeout: number }) => number;
   cancelIdleCallback?: (handle: number) => void;
 };
+
+function isWebGLAvailable(): boolean {
+  try {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("webgl2") || canvas.getContext("webgl");
+    // Free the probe context right away so it doesn't count against the
+    // browser's limit on live WebGL contexts.
+    (context as WebGLRenderingContext | null)?.getExtension("WEBGL_lose_context")?.loseContext();
+    return context !== null;
+  } catch {
+    return false;
+  }
+}
+
+// The 3D scene is decoration. If it throws for any reason (context lost,
+// driver bug, a WebGL check that passed but renderer creation that didn't),
+// drop it silently instead of taking down the whole page with it.
+class SceneErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.warn("Background 3D scene disabled:", error);
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 export function Background3D() {
   const reducedMotion = usePrefersReducedMotion();
@@ -47,12 +79,17 @@ export function Background3D() {
   // so it shouldn't compete with that for the main thread on first load.
   useEffect(() => {
     if (reducedMotion) return;
+    // Without WebGL (disabled, blocklisted GPU, some privacy browsers) the
+    // scene can't render at all, so skip it and keep the rest of the page.
+    function mountSceneIfSupported() {
+      if (isWebGLAvailable()) setReady(true);
+    }
     const idleWindow = window as IdleWindow;
     if (idleWindow.requestIdleCallback) {
-      const id = idleWindow.requestIdleCallback(() => setReady(true), { timeout: 1500 });
+      const id = idleWindow.requestIdleCallback(mountSceneIfSupported, { timeout: 1500 });
       return () => idleWindow.cancelIdleCallback?.(id);
     }
-    const id = window.setTimeout(() => setReady(true), 200);
+    const id = window.setTimeout(mountSceneIfSupported, 200);
     return () => window.clearTimeout(id);
   }, [reducedMotion]);
 
@@ -60,7 +97,11 @@ export function Background3D() {
 
   return (
     <div className="pointer-events-none fixed inset-0 z-0" aria-hidden="true">
-      {ready && <Scene3D onNodePositions={handleNodePositions} />}
+      {ready && (
+        <SceneErrorBoundary>
+          <Scene3D onNodePositions={handleNodePositions} />
+        </SceneErrorBoundary>
+      )}
       <div className="absolute inset-0 hidden overflow-hidden lg:block">
         {GRAPH_NODES.map((node, i) => (
           <div
